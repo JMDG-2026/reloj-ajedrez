@@ -1,6 +1,6 @@
 /* Guarda una copia del reloj en el celular para usarlo sin internet.
    Con internet: pide la version nueva y la guarda. Sin internet: usa la que ya guardo. */
-const VERSION = "reloj-ajedrez-v1";
+const VERSION = "reloj-ajedrez-v2";
 const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-512-maskable.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
