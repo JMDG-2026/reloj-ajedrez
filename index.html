@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1a1d24">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Reloj de ajedrez</title>
+<style>
+:root{
+  /* Todos los valores salen de CONFIG (abajo en el script): aqui solo hay nombres de variables con un respaldo. */
+  --fondo:#1a1d24;--texto:#fff;--panel:#232834;--panel-borde:#3a4258;--boton:#000c;--boton-texto:#fff;--acento:#5a8bed;--peligro:#c43d36;
+  --j0a:#5a8bed;--j0b:#4971d3;--j1a:#e7711d;--j1b:#da6517;--vel:#1a1d2420;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--fondo);color:var(--texto);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+.mitad{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2vmin;overflow:hidden;color:var(--texto);text-shadow:0 2px 6px #0004;cursor:pointer}
+.mitad.j0{background:linear-gradient(135deg,var(--j0a),var(--j0b))}
+.mitad.j1{background:linear-gradient(135deg,var(--j1a),var(--j1b))}
+.mitad.gira{transform:rotate(180deg)}
+.mitad::before{content:"";position:absolute;inset:0;background:var(--vel);opacity:0;transition:opacity .15s;pointer-events:none}
+.mitad.espera::before{opacity:1}
+.mitad>*{position:relative;z-index:1}
+.tiempo{font-weight:900;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums;font-size:min(23vw,15dvh,150px);transition:opacity .15s}
+.mitad.espera .tiempo,.mitad.espera .nombre,.mitad.espera .jugadas{opacity:.85}
+.nombre{font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:min(4.4vw,3dvh,26px);max-width:90%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jugadas{font-weight:700;font-size:min(3.8vw,2.6dvh,22px);opacity:.95}
+.mitad.bajo .tiempo{animation:pulso 1s ease-in-out infinite}
+@keyframes pulso{0%,100%{opacity:1}50%{opacity:.55}}
+.mitad.fin{background:repeating-linear-gradient(45deg,var(--j0a) 0 22px,#fff 22px 44px)}
+.mitad.fin.j1{background:repeating-linear-gradient(45deg,var(--j1a) 0 22px,#fff 22px 44px)}
+.mitad.fin::before{opacity:0}
+.mitad.fin .tiempo{background:#fff;color:#000;text-shadow:none;padding:.05em .25em;border-radius:.2em;opacity:1}
+.mitad.fin .nombre,.mitad.fin .jugadas{background:#000;color:#fff;text-shadow:none;padding:.15em .6em;border-radius:.4em;opacity:1}
+.aviso-fin{display:none;font-weight:900;background:#000;color:#fff;text-shadow:none;padding:.1em .6em;border-radius:.4em;font-size:min(7vw,4.5dvh,40px);letter-spacing:.04em}
+.mitad.fin .aviso-fin{display:block;animation:pulso .6s ease-in-out infinite}
+.mitad.fin .tiempo{animation:none}
+.pista{position:absolute;left:8%;right:8%;bottom:9%;text-align:center;font-weight:700;font-size:min(3.8vw,2.6dvh,20px);background:#0007;border-radius:12px;padding:.5em .8em;display:none;z-index:2}
+#app[data-fase="listo"] .pista{display:block}
+#app[data-fase="pausa"] .mitad{filter:saturate(.7)}
+.centro{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;justify-content:center;gap:1.6vw;z-index:5;pointer-events:none}
+.bt{pointer-events:auto;background:var(--boton);color:var(--boton-texto);border:0;border-radius:999px;padding:.6em .85em;font:inherit;font-weight:800;font-size:min(3.5vw,2.2dvh,16px);cursor:pointer;display:flex;align-items:center;gap:.3em;min-height:44px;white-space:nowrap;box-shadow:0 2px 10px #0006}
+.bt:active{transform:scale(.96)}
+.bt.off{opacity:.55}
+.pantalla{position:fixed;inset:0;background:var(--fondo);z-index:20;overflow:auto;display:none;padding:max(18px,env(safe-area-inset-top)) 18px 28px}
+.pantalla.on{display:block}
+.caja{max-width:520px;margin:0 auto}
+h1{margin:6px 0 2px;font-size:26px}
+.sub{color:#98a2b8;font-size:14px;margin-bottom:14px}
+.panel{background:var(--panel);border:1px solid var(--panel-borde);border-radius:14px;padding:14px;margin:12px 0}
+.panel h2{margin:0 0 10px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#98a2b8}
+.fila{display:flex;gap:10px;flex-wrap:wrap}
+.fila>*{flex:1 1 120px}
+label.c{display:block;font-size:13px;color:#98a2b8;margin:8px 0 4px}
+input[type=text],input[type=number]{width:100%;background:#0f1218;color:#fff;border:1px solid var(--panel-borde);border-radius:10px;padding:11px 12px;font:inherit;font-size:17px}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.pre{background:#0f1218;color:#fff;border:2px solid var(--panel-borde);border-radius:12px;padding:10px 14px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}
+.pre.on{border-color:var(--j1a);background:#2a1f16}
+.pre .x{margin-left:8px;opacity:.6}
+.interr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;font-size:16px}
+.interr input{width:24px;height:24px}
+.grande{width:100%;border:0;border-radius:14px;padding:16px;font:inherit;font-weight:900;font-size:19px;color:#fff;background:linear-gradient(135deg,var(--j1a),var(--j1b));cursor:pointer;margin-top:6px;min-height:56px}
+.sec{width:100%;border:2px solid var(--panel-borde);border-radius:14px;padding:13px;font:inherit;font-weight:800;font-size:16px;color:#fff;background:transparent;cursor:pointer;margin-top:10px;min-height:48px}
+.nota{font-size:13px;color:#98a2b8;margin-top:8px}
+.ok{color:#7be0a0}
+.velo{position:fixed;inset:0;background:#000a;z-index:40;display:none;align-items:center;justify-content:center;padding:24px}
+.velo.on{display:flex}
+.modal{background:var(--panel);border:1px solid var(--panel-borde);border-radius:16px;padding:20px;max-width:380px;width:100%;text-align:center}
+.modal p{margin:0 0 16px;font-size:18px;font-weight:700}
+.modal .fila{gap:10px}
+</style>
+</head>
+<body>
+<div id="app" data-fase="config">
+  <div class="mitad j1 gira" id="m1" data-j="1">
+    <div class="nombre" id="nom1"></div>
+    <div class="tiempo" id="t1">0:00</div>
+    <div class="aviso-fin" id="av1"></div>
+    <div class="jugadas" id="jug1"></div>
+    <div class="pista" data-t="hintListo"></div>
+  </div>
+  <div class="mitad j0" id="m0" data-j="0">
+    <div class="nombre" id="nom0"></div>
+    <div class="tiempo" id="t0">0:00</div>
+    <div class="aviso-fin" id="av0"></div>
+    <div class="jugadas" id="jug0"></div>
+    <div class="pista" data-t="hintListo"></div>
+  </div>
+  <div class="centro">
+    <button class="bt" id="bPausa"></button>
+    <button class="bt" id="bReiniciar"></button>
+    <button class="bt" id="bSonido"></button>
+    <button class="bt" id="bAjustes"></button>
+  </div>
+</div>
+
+<div class="pantalla on" id="pConfig">
+  <div class="caja">
+    <h1 data-t="titulo"></h1>
+    <div class="sub" id="subTorneo"></div>
+
+    <div class="panel">
+      <h2 data-t="secTiempo"></h2>
+      <div class="presets" id="presets"></div>
+      <div class="fila">
+        <div><label class="c" data-t="lblMin"></label><input type="number" id="inMin" inputmode="numeric"></div>
+        <div><label class="c" data-t="lblInc"></label><input type="number" id="inInc" inputmode="numeric"></div>
+      </div>
+      <button class="sec" id="bFav" data-t="btnFavorito"></button>
+      <div class="nota" id="notaTiempo"></div>
+    </div>
+
+    <div class="panel">
+      <h2 data-t="secJugadores"></h2>
+      <label class="c" data-t="lblTorneo"></label>
+      <input type="text" id="inTorneo" maxlength="40">
+      <div class="fila">
+        <div><label class="c" data-t="lblJ0"></label><input type="text" id="inN0" maxlength="24"></div>
+        <div><label class="c" data-t="lblJ1"></label><input type="text" id="inN1" maxlength="24"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2 data-t="secOpciones"></h2>
+      <label class="interr"><span data-t="optGirar"></span><input type="checkbox" id="chGirar"></label>
+      <label class="interr"><span data-t="optSonido"></span><input type="checkbox" id="chSonido"></label>
+      <label class="interr"><span data-t="optVibrar"></span><input type="checkbox" id="chVibrar"></label>
+    </div>
+
+    <button class="grande" id="bEmpezar"></button>
+    <button class="sec" id="bVolver" data-t="btnVolver" style="display:none"></button>
+    <button class="sec" id="bInstalar" data-t="btnInstalar" style="display:none"></button>
+    <div class="nota" id="estadoOffline"></div>
+    <div class="nota" id="version"></div>
+  </div>
+</div>
+
+<div class="velo" id="velo"><div class="modal"><p id="velTxt"></p><div class="fila"><button class="sec" id="velNo"></button><button class="grande" id="velSi" style="margin:10px 0 0"></button></div></div></div>
+
+<script>
+"use strict";
+/* ============================================================================
+   CONFIG: aqui vive TODO lo que se puede cambiar (colores, textos, tiempos, avisos, sonidos).
+   El resto del archivo no trae un solo numero ni texto "clavado": lo lee de aqui.
+   ============================================================================ */
+var CONFIG={
+  version:"1.0",
+  claveGuardado:"reloj_ajedrez_v1",
+  refrescoMs:50,                 /* cada cuanto se repinta la pantalla */
+  guardarCadaMs:1000,            /* cada cuanto se guarda la partida mientras corre */
+  presets:[                      /* tiempos de fabrica: etiqueta, minutos, segundos de incremento por jugada */
+    {min:1,inc:0},{min:3,inc:2},{min:5,inc:0},{min:5,inc:3},{min:10,inc:0},{min:15,inc:10},{min:30,inc:0}
+  ],
+  limites:{minMin:1,maxMin:180,maxInc:60,maxFavoritos:6},
+  valoresIniciales:{min:5,inc:0,girarArriba:true,sonido:true,vibrar:true,
+    torneo:"",nombres:["Jugador 1","Jugador 2"]},
+  ignorarToqueDelQueEspera:true, /* si es true, tocar la mitad del que NO tiene el turno no hace nada */
+  avisoSegundos:10,              /* abajo de esto el numero palpita y suena el tic */
+  decimasBajoSegundos:20,        /* abajo de esto se ven decimas (12.3) */
+  tic:{activo:true},
+  colores:{
+    fondo:"#1a1d24",texto:"#ffffff",panel:"#232834",panelBorde:"#3a4258",boton:"#000000cc",botonTexto:"#ffffff",
+    jugadores:[["#5a8bed","#4971d3"],["#e7711d","#da6517"]],   /* [abajo, arriba]: azul y naranja del SIGEA */
+    velo:"#1a1d2420"
+  },
+  sonido:{                       /* frecuencia (Hz), duracion (s), volumen (0-1) */
+    toque:{hz:880,seg:0.03,vol:0.15},
+    tic:{hz:1200,seg:0.04,vol:0.1},
+    fin:{hz:520,seg:0.25,vol:0.35,veces:3,separacion:0.32}
+  },
+  vibracion:{toque:[15],fin:[400,150,400,150,400]},
+  textos:{
+    titulo:"Reloj de ajedrez",
+    subtituloVacio:"Escoge el tiempo y empieza",
+    secTiempo:"Tiempo por jugador",secJugadores:"Jugadores",secOpciones:"Opciones",
+    lblMin:"Minutos",lblInc:"Segundos extra por jugada",lblTorneo:"Nombre del torneo (opcional)",lblJ0:"Jugador de abajo",lblJ1:"Jugador de arriba",
+    optGirar:"Girar la mitad de arriba (para leerla de frente)",optSonido:"Sonido",optVibrar:"Vibración",
+    btnEmpezar:"Empezar partida",btnSeguir:"Seguir la partida",btnVolver:"Volver a la partida",
+    btnFavorito:"★ Guardar este tiempo como favorito",btnInstalar:"Instalar en este celular",
+    pausa:"⏸ Pausa",seguir:"▶ Seguir",reiniciar:"⟲ Reiniciar",ajustes:"⚙ Ajustes",sonidoOn:"🔊",sonidoOff:"🔇",
+    hintListo:"Toca tu mitad para arrancar el reloj del otro jugador",
+    tiempo:"¡TIEMPO!",jugadas:"Jugadas: ",
+    confReiniciar:"¿Reiniciar la partida con el mismo tiempo?",confNueva:"Hay una partida en curso. ¿Empezar una nueva?",
+    si:"Sí",no:"No",
+    unidadMin:"min",unidadInc:"s",favoritoYa:"Ese tiempo ya está en la lista.",favoritoLleno:"Ya tienes el máximo de favoritos.",
+    favoritoGuardado:"Guardado como favorito.",tiempoInvalido:"Escribe minutos entre {min} y {max}, y segundos extra entre 0 y {inc}.",
+    quitarFavorito:"Quitar",
+    offlineListo:"✓ Listo para usar sin internet.",offlineNo:"Abre este enlace una vez con internet para poder usarlo sin conexión.",
+    version:"Versión {v}"
+  }
+};
+/* ============================ fin de CONFIG ============================ */
+
+var C=CONFIG,T=C.textos;
+function $(id){return document.getElementById(id);}
+function ahora(){return Date.now();}
+function rellena(s,o){return String(s).replace(/\{(\w+)\}/g,function(_,k){return o[k]!=null?o[k]:"";});}
+
+/* ---- estilos desde CONFIG ---- */
+(function(){var r=document.documentElement.style,c=C.colores;
+  r.setProperty("--fondo",c.fondo);r.setProperty("--texto",c.texto);r.setProperty("--panel",c.panel);r.setProperty("--panel-borde",c.panelBorde);
+  r.setProperty("--boton",c.boton);r.setProperty("--boton-texto",c.botonTexto);r.setProperty("--vel",c.velo);
+  r.setProperty("--j0a",c.jugadores[0][0]);r.setProperty("--j0b",c.jugadores[0][1]);r.setProperty("--j1a",c.jugadores[1][0]);r.setProperty("--j1b",c.jugadores[1][1]);
+  var tc=document.querySelector('meta[name="theme-color"]');if(tc)tc.setAttribute("content",c.fondo);
+})();
+document.querySelectorAll("[data-t]").forEach(function(e){e.textContent=T[e.getAttribute("data-t")];});
+document.title=T.titulo;
+
+/* ---- lo que se guarda: ajustes (siempre) y partida (mientras hay una) ---- */
+var AJ=null;   /* ajustes del usuario */
+var S=null;    /* partida: {fase,t:[ms,ms],activo,desde,jug:[n,n],quien,min,inc,guardado} */
+function guarda(){try{localStorage.setItem(C.claveGuardado,JSON.stringify({aj:AJ,partida:S}));}catch(e){}}
+function carga(){
+  var raw=null;try{raw=JSON.parse(localStorage.getItem(C.claveGuardado)||"null");}catch(e){}
+  var v=C.valoresIniciales;
+  AJ=Object.assign({min:v.min,inc:v.inc,girarArriba:v.girarArriba,sonido:v.sonido,vibrar:v.vibrar,torneo:v.torneo,nombres:v.nombres.slice(),favoritos:[]},(raw&&raw.aj)||{});
+  if(!Array.isArray(AJ.nombres)||AJ.nombres.length!==2)AJ.nombres=v.nombres.slice();
+  if(!Array.isArray(AJ.favoritos))AJ.favoritos=[];
+  S=(raw&&raw.partida&&raw.partida.t&&raw.partida.t.length===2)?raw.partida:null;
+  /* una partida que estaba corriendo al cerrarse queda en pausa: el reloj NO sigue contando mientras la app estaba cerrada */
+  if(S&&S.fase==="corriendo"){var gastado=Math.max(0,(S.guardado||S.desde)-S.desde);S.t[S.activo]=Math.max(0,S.t[S.activo]-gastado);S.fase="pausa";S.desde=null;}
+}
+
+/* ---- sonido y vibracion ---- */
+var audio=null;
+function ctxAudio(){if(!audio){try{audio=new (window.AudioContext||window.webkitAudioContext)();}catch(e){audio=false;}}if(audio&&audio.state==="suspended"){try{audio.resume();}catch(e){}}return audio;}
+function pita(cfg,delay){if(!AJ.sonido)return;var a=ctxAudio();if(!a)return;var t0=a.currentTime+(delay||0),o=a.createOscillator(),g=a.createGain();
+  o.frequency.value=cfg.hz;o.type="square";g.gain.setValueAtTime(cfg.vol,t0);g.gain.exponentialRampToValueAtTime(0.0001,t0+cfg.seg);o.connect(g);g.connect(a.destination);o.start(t0);o.stop(t0+cfg.seg+0.02);}
+function vibra(patron){if(AJ.vibrar&&navigator.vibrate){try{navigator.vibrate(patron);}catch(e){}}}
+function alarma(){var f=C.sonido.fin,i;for(i=0;i<f.veces;i++)pita(f,i*f.separacion);vibra(C.vibracion.fin);}
+
+/* ---- pantalla encendida ---- */
+var wake=null;
+function pideWake(){try{if(navigator.wakeLock&&!wake){navigator.wakeLock.request("screen").then(function(w){wake=w;w.addEventListener("release",function(){wake=null;});}).catch(function(){});}}catch(e){}}
+function sueltaWake(){try{if(wake){wake.release();wake=null;}}catch(e){}}
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"&&S&&S.fase==="corriendo")pideWake();tick();});
+
+/* ---- la cuenta ---- */
+function restante(i){if(!S)return 0;var r=S.t[i];if(S.fase==="corriendo"&&S.activo===i)r-=(ahora()-S.desde);return Math.max(0,r);}
+function fmt(ms){
+  var s=ms/1000;
+  if(s<C.decimasBajoSegundos&&s>0){var d=Math.ceil(ms/100)/10;return d.toFixed(1);}   /* decimas: 19.4 */
+  var tot=Math.ceil(s),h=Math.floor(tot/3600),m=Math.floor((tot%3600)/60),x=tot%60;
+  var xx=(x<10?"0":"")+x;
+  return h>0?(h+":"+(m<10?"0":"")+m+":"+xx):(m+":"+xx);
+}
+function nuevaPartida(){
+  var ms=AJ.min*60000;
+  S={fase:"listo",t:[ms,ms],activo:null,desde:null,jug:[0,0],quien:null,min:AJ.min,inc:AJ.inc,guardado:ahora()};
+  guarda();
+}
+function toca(i){
+  if(!S)return;
+  var n=ahora();
+  if(S.fase==="listo"){ctxAudio();S.activo=1-i;S.desde=n;S.fase="corriendo";pita(C.sonido.toque);vibra(C.vibracion.toque);pideWake();guarda();pinta();return;}
+  if(S.fase!=="corriendo")return;
+  if(i!==S.activo){return;}   /* el que espera no mueve el reloj (ver ignorarToqueDelQueEspera) */
+  var a=S.activo,gasto=n-S.desde;
+  S.t[a]=Math.max(0,S.t[a]-gasto);
+  if(S.t[a]<=0){tick();return;}
+  S.t[a]+=S.inc*1000;S.jug[a]++;S.activo=1-a;S.desde=n;
+  pita(C.sonido.toque);vibra(C.vibracion.toque);guarda();pinta();
+}
+function pausa(){
+  if(!S)return;
+  if(S.fase==="corriendo"){S.t[S.activo]=restante(S.activo);S.desde=null;S.fase="pausa";sueltaWake();guarda();pinta();}
+  else if(S.fase==="pausa"){S.desde=ahora();S.fase="corriendo";pideWake();guarda();pinta();}
+}
+var ultimoTic=-1;
+function tick(){
+  if(!S||S.fase==="config")return;
+  if(S.fase==="corriendo"&&restante(S.activo)<=0){
+    S.t[S.activo]=0;S.quien=S.activo;S.fase="fin";S.desde=null;sueltaWake();guarda();alarma();pinta();return;
+  }
+  if(S.fase==="corriendo"){
+    var seg=Math.ceil(restante(S.activo)/1000);
+    if(C.tic.activo&&seg<=C.avisoSegundos&&seg!==ultimoTic){ultimoTic=seg;pita(C.sonido.tic);}
+    if(ahora()-(S.guardado||0)>=C.guardarCadaMs){S.guardado=ahora();guarda();}
+  }
+  pinta();
+}
+function pinta(){
+  var app=$("app");
+  var fase=S?S.fase:"config";app.setAttribute("data-fase",fase);
+  [0,1].forEach(function(i){
+    var m=$("m"+i),ms=S?restante(i):0;
+    $("t"+i).textContent=fmt(ms);
+    $("nom"+i).textContent=AJ.nombres[i];
+    $("jug"+i).textContent=S?(T.jugadas+S.jug[i]):"";
+    var activo=S&&fase==="corriendo"&&S.activo===i,esperaT=S&&fase==="corriendo"&&S.activo!==i;
+    m.classList.toggle("espera",!!esperaT);
+    m.classList.toggle("bajo",!!(activo&&ms/1000<=C.avisoSegundos));
+    m.classList.toggle("fin",!!(S&&fase==="fin"&&S.quien===i));
+    $("av"+i).textContent=T.tiempo;
+  });
+  $("m1").classList.toggle("gira",!!AJ.girarArriba);
+  $("bPausa").textContent=(S&&S.fase==="pausa")?T.seguir:T.pausa;
+  $("bPausa").style.display=(S&&(S.fase==="corriendo"||S.fase==="pausa"))?"":"none";
+  $("bReiniciar").textContent=T.reiniciar;$("bAjustes").textContent=T.ajustes;
+  $("bSonido").textContent=AJ.sonido?T.sonidoOn:T.sonidoOff;$("bSonido").classList.toggle("off",!AJ.sonido);
+}
+
+/* ---- confirmar ---- */
+var cbSi=null;
+function confirmar(txt,cb){$("velTxt").textContent=txt;$("velNo").textContent=T.no;$("velSi").textContent=T.si;cbSi=cb;$("velo").classList.add("on");}
+$("velNo").onclick=function(){$("velo").classList.remove("on");cbSi=null;};
+$("velSi").onclick=function(){$("velo").classList.remove("on");var f=cbSi;cbSi=null;if(f)f();};
+
+/* ---- pantalla de ajustes ---- */
+function listaPresets(){return C.presets.map(function(p){return{min:p.min,inc:p.inc,fav:false};}).concat(AJ.favoritos.map(function(p){return{min:p.min,inc:p.inc,fav:true};}));}
+function etiqueta(p){return p.min+" "+T.unidadMin+(p.inc?" + "+p.inc+" "+T.unidadInc:"");}
+function leeTiempo(){
+  var m=parseInt($("inMin").value,10),i=parseInt($("inInc").value||"0",10),L=C.limites;
+  if(!(m>=L.minMin&&m<=L.maxMin)||!(i>=0&&i<=L.maxInc))return null;
+  return{min:m,inc:i};
+}
+function pintaPresets(){
+  var cont=$("presets");cont.innerHTML="";var cur=leeTiempo();
+  listaPresets().forEach(function(p,idx){
+    var b=document.createElement("button");b.className="pre"+((cur&&cur.min===p.min&&cur.inc===p.inc)?" on":"");b.type="button";
+    b.textContent=(p.fav?"★ ":"")+etiqueta(p);
+    b.onclick=function(){$("inMin").value=p.min;$("inInc").value=p.inc;pintaPresets();};
+    if(p.fav){var x=document.createElement("span");x.className="x";x.textContent="✕";x.title=T.quitarFavorito;
+      x.onclick=function(ev){ev.stopPropagation();var k=idx-C.presets.length;AJ.favoritos.splice(k,1);guarda();pintaPresets();};b.appendChild(x);}
+    cont.appendChild(b);
+  });
+}
+function abreConfig(){
+  $("inMin").value=AJ.min;$("inInc").value=AJ.inc;$("inN0").value=AJ.nombres[0];$("inN1").value=AJ.nombres[1];$("inTorneo").value=AJ.torneo;
+  $("chGirar").checked=!!AJ.girarArriba;$("chSonido").checked=!!AJ.sonido;$("chVibrar").checked=!!AJ.vibrar;
+  var hay=S&&S.fase!=="config";
+  $("bEmpezar").textContent=T.btnEmpezar;$("bVolver").style.display=hay?"":"none";
+  $("notaTiempo").textContent="";pintaPresets();
+  $("pConfig").classList.add("on");
+}
+function leeAjustes(){
+  AJ.nombres=[($("inN0").value||"").trim()||C.valoresIniciales.nombres[0],($("inN1").value||"").trim()||C.valoresIniciales.nombres[1]];
+  AJ.torneo=($("inTorneo").value||"").trim();AJ.girarArriba=$("chGirar").checked;AJ.sonido=$("chSonido").checked;AJ.vibrar=$("chVibrar").checked;
+}
+function subtitulo(){$("subTorneo").textContent=AJ.torneo||T.subtituloVacio;}
+$("inMin").oninput=$("inInc").oninput=pintaPresets;
+$("bFav").onclick=function(){
+  var t=leeTiempo(),L=C.limites;
+  if(!t){$("notaTiempo").textContent=rellena(T.tiempoInvalido,{min:L.minMin,max:L.maxMin,inc:L.maxInc});return;}
+  if(listaPresets().some(function(p){return p.min===t.min&&p.inc===t.inc;})){$("notaTiempo").textContent=T.favoritoYa;return;}
+  if(AJ.favoritos.length>=L.maxFavoritos){$("notaTiempo").textContent=T.favoritoLleno;return;}
+  AJ.favoritos.push(t);guarda();pintaPresets();$("notaTiempo").textContent=T.favoritoGuardado;
+};
+function empezar(){
+  var t=leeTiempo(),L=C.limites;
+  if(!t){$("notaTiempo").textContent=rellena(T.tiempoInvalido,{min:L.minMin,max:L.maxMin,inc:L.maxInc});return;}
+  leeAjustes();AJ.min=t.min;AJ.inc=t.inc;ultimoTic=-1;nuevaPartida();subtitulo();
+  $("pConfig").classList.remove("on");pinta();
+}
+$("bEmpezar").onclick=function(){
+  if(S&&(S.fase==="corriendo"||S.fase==="pausa")){confirmar(T.confNueva,empezar);}else empezar();
+};
+$("bVolver").onclick=function(){leeAjustes();guarda();$("pConfig").classList.remove("on");pinta();};
+$("bAjustes").onclick=function(){if(S&&S.fase==="corriendo")pausa();abreConfig();subtitulo();};
+$("bPausa").onclick=pausa;
+$("bReiniciar").onclick=function(){confirmar(T.confReiniciar,function(){ultimoTic=-1;nuevaPartida();pinta();});};
+$("bSonido").onclick=function(){AJ.sonido=!AJ.sonido;guarda();pinta();};
+/* tocar una mitad: pointerdown (responde al instante, sin esperar el "clic") */
+[0,1].forEach(function(i){$("m"+i).addEventListener("pointerdown",function(ev){if(ev.target.closest(".bt"))return;ev.preventDefault();toca(i);});});
+
+/* ---- instalar y sin internet ---- */
+var promptInst=null;
+window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();promptInst=e;$("bInstalar").style.display="";});
+$("bInstalar").onclick=function(){if(promptInst){promptInst.prompt();promptInst=null;$("bInstalar").style.display="none";}};
+function estadoOffline(ok){var e=$("estadoOffline");e.textContent=ok?T.offlineListo:T.offlineNo;e.className="nota"+(ok?" ok":"");}
+estadoOffline(false);
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js").catch(function(){});
+  navigator.serviceWorker.ready.then(function(){estadoOffline(true);}).catch(function(){});
+}
+$("version").textContent=rellena(T.version,{v:C.version});
+
+/* ---- arranque ---- */
+carga();subtitulo();
+if(S&&(S.fase==="pausa"||S.fase==="listo"||S.fase==="fin")){$("pConfig").classList.remove("on");}else{abreConfig();}
+pinta();
+setInterval(tick,C.refrescoMs);
+window.__reloj={get S(){return S;},get AJ(){return AJ;},CONFIG:C};
+</script>
+</body>
+</html>
